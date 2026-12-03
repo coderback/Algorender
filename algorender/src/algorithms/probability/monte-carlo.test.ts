@@ -308,23 +308,28 @@ describe('no frame gives its own question’s answer away', () => {
     'About 100,000': ['100,000', '107,'],
     '1,024': ['1,024', '1024'],
   };
+  const check = (story: Story, seed: number, d: number) => {
+    for (const f of trace(inputOf(story, seed, d))) {
+      const c = f.checkpoint;
+      if (!c) continue;
+      const said = c.choices[c.answer];
+      const shown = [f.note, ...f.state.parts.flatMap((p) => (p.kind === 'readouts' ? p.items.map((it) => it.value) : []))].join(' \n ').toLowerCase();
+      const where = `${story} ${seed}: "${c.question}" (${said})`;
+      if (said === 'Yes' || said === 'No') continue;
+      // All 16 darts landed in the lens, so their estimate is the box's own area, which the question states.
+      if (story === 'area' && c.question.startsWith('16 of 16 darts') && said === fmt(lensBox(d).area)) continue;
+      for (const phrase of PHRASES[said] ?? [said]) {
+        // A number counts only as a whole number: 2 is not in 20.
+        const esc = phrase.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        expect(shown, where).not.toMatch(new RegExp(`(?<![\\d.,])${esc}(?![\\d])`));
+      }
+    }
+  };
   it('in its note or its readouts', () => {
+    // All 16 darts in the lens: the estimate is the box's area, 4.
+    check('area', 771086, 0);
     fc.assert(
-      fc.property(fc.constantFrom<Story>('dice', 'darts', 'runs', 'area'), seeds, fc.constantFrom(...D_GRID), (story, seed, d) => {
-        for (const f of trace(inputOf(story, seed, d))) {
-          const c = f.checkpoint;
-          if (!c) continue;
-          const said = c.choices[c.answer];
-          const shown = [f.note, ...f.state.parts.flatMap((p) => (p.kind === 'readouts' ? p.items.map((it) => it.value) : []))].join(' \n ').toLowerCase();
-          const where = `${story} ${seed}: "${c.question}" (${said})`;
-          if (said === 'Yes' || said === 'No') continue;
-          for (const phrase of PHRASES[said] ?? [said]) {
-            // A number counts only as a whole number: 2 is not in 20.
-            const esc = phrase.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            expect(shown, where).not.toMatch(new RegExp(`(?<![\\d.,])${esc}(?![\\d])`));
-          }
-        }
-      }),
+      fc.property(fc.constantFrom<Story>('dice', 'darts', 'runs', 'area'), seeds, fc.constantFrom(...D_GRID), check),
       { numRuns: 60 },
     );
   });

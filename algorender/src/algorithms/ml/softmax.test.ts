@@ -413,28 +413,31 @@ describe('no frame, label or caption gives an answer away', () => {
   const labelShapes = (f: Frame<PlotState>) => f.state.parts.flatMap((p) => (p.kind === 'plane' ? p.shapes.flatMap((s) => (s.kind === 'label' ? [s.text] : [])) : []));
 
   it('in its note, readouts, labels or plane captions', () => {
-    fc.assert(
-      fc.property(anyInput, (input) => {
-        for (const f of trace(input)) {
-          const c = f.checkpoint;
-          if (!c) continue;
-          const right = said(c);
-          const readoutText = f.state.parts.flatMap((p) => (p.kind === 'readouts' ? p.items.map((r) => `${r.label} ${r.value}`) : []));
-          const shown = [f.note, ...readoutText, ...planeLabels(f), ...labelShapes(f)].join(' \n ');
-          const where = `${formatSoftmax(input)}: "${c.question}" (${right})`;
-          const phrases = phrasesFor(right);
-          if (phrases) for (const ph of phrases) expect(mentions(shown, ph), `${where} says "${ph}"`).toBe(false);
-          else {
-            // A number: neither the note nor a probability readout says it. A single digit (a share
-            // that rounds to 1, the 9 weights) turns up in any formula, so only the readouts are checked for it.
-            if ((right.match(/\d/g) ?? []).length >= 2) expect(mentions(f.note, right), where).toBe(false);
-            const probs = f.state.parts.flatMap((p) => (p.kind === 'readouts' ? p.items.filter((r) => /^(p\d|two|sig|lse|after)$/.test(r.id)).map((r) => r.value) : []));
-            expect(probs, where).not.toContain(right);
-          }
+    const check = (input: SoftmaxInput) => {
+      for (const f of trace(input)) {
+        const c = f.checkpoint;
+        if (!c) continue;
+        const right = said(c);
+        const readoutText = f.state.parts.flatMap((p) => (p.kind === 'readouts' ? p.items.map((r) => `${r.label} ${r.value}`) : []));
+        const shown = [f.note, ...readoutText, ...planeLabels(f), ...labelShapes(f)].join(' \n ');
+        const where = `${formatSoftmax(input)}: "${c.question}" (${right})`;
+        const phrases = phrasesFor(right);
+        if (phrases) for (const ph of phrases) expect(mentions(shown, ph), `${where} says "${ph}"`).toBe(false);
+        else {
+          // A number: neither the note nor a probability readout says it. A single digit (a share
+          // that rounds to 1, the 9 weights) turns up in any formula, so only the readouts are checked for it.
+          // The frame that asks for the top share lists each e^(score / T), and one can round to that share.
+          const powers = input.story === 'bars' && c.question.startsWith('What share of the probability will') ? input.logits.map((z) => Math.exp(z / input.t)) : [];
+          const coincidence = powers.some((p) => Math.abs(p - Number(right)) < 0.00051);
+          if ((right.match(/\d/g) ?? []).length >= 2 && !coincidence) expect(mentions(f.note, right), where).toBe(false);
+          const probs = f.state.parts.flatMap((p) => (p.kind === 'readouts' ? p.items.filter((r) => /^(p\d|two|sig|lse|after)$/.test(r.id)).map((r) => r.value) : []));
+          expect(probs, where).not.toContain(right);
         }
-      }),
-      { numRuns: 80 },
-    );
+      }
+    };
+    // The top share and e^(−2.7 / 3.5) are both 0.462.
+    check({ story: 'bars', logits: [-2.7, -0.5, 1.4, 3.1], t: 3.5 });
+    fc.assert(fc.property(anyInput, check), { numRuns: 80 });
   });
 
   it('in an example label, a legend row, or the idea under the title', () => {
