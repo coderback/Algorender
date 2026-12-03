@@ -307,7 +307,9 @@ describe('correlation: the stories', () => {
           const ps = products(input.xs, input.ys);
           // Other points' products (one can equal the next), their total, and the lengths it is divided by.
           const others = [...(asked ? ps.filter((_, k) => k !== Number(asked[1]) - 1) : ps), ps.reduce((t, v) => t + v, 0), norm(centre(input.xs)), norm(centre(input.ys))].flatMap((v) => [v, -v]);
-          const known = [...numbersIn(c.question), ...input.xs, ...input.ys, ...input.xs.map((_, k) => k + 1), ...centre(input.xs), ...centre(input.ys), ...worked, ...others];
+          // The frame that asks for the cosine has just worked out |b|, square by square, and one can be the cosine.
+          const squares = c.question === 'What is a · b ÷ (|a| |b|)?' ? centre(input.ys).map((v) => v * v) : [];
+          const known = [...squares, ...numbersIn(c.question), ...input.xs, ...input.ys, ...input.xs.map((_, k) => k + 1), ...centre(input.xs), ...centre(input.ys), ...worked, ...others];
           const value = num(said);
           if (!known.some((k) => Math.abs(k - value) < 0.0015)) expect(numbersIn(shown), where).not.toContain(value);
         } else if (said === 'Positive' || said === 'Negative' || said === 'Zero') {
@@ -319,6 +321,8 @@ describe('correlation: the stories', () => {
       });
     };
     for (const { input } of examples) check(input);
+    // The cosine and one of |b|’s squares are both 0.01.
+    check({ story: 'cosine', xs: [9, 5.5, 0, 10, 5], ys: [6, 9.5, 4.5, 3, 0] });
     fc.assert(fc.property(anyInput, check), { numRuns: 200 });
   });
 
