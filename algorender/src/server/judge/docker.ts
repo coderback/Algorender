@@ -16,6 +16,14 @@ export const DOCKER_IMAGE = process.env.JUDGE_DOCKER_IMAGE ?? 'algorender-judge'
 /** Compiling gets this long on top of the run's own limit. */
 const COMPILE_SECONDS = 60;
 
+/**
+ * Run as whoever runs this server, so the container can read the folder it is
+ * given (only its owner can: root without capabilities can't) and what it
+ * writes there can be deleted. Windows has no uids; its Docker Desktop mounts
+ * work without this.
+ */
+const USER = process.getuid && process.getgid ? ['--user', `${process.getuid()}:${process.getgid()}`] : [];
+
 function exec(file: string, args: string[], timeoutMs: number): Promise<{ code: number; stderr: string }> {
   return new Promise((resolve) => {
     execFile(file, args, { timeout: timeoutMs, windowsHide: true, maxBuffer: 1 << 20 }, (error, _stdout, stderr) => {
@@ -49,6 +57,7 @@ export const dockerSandbox: Sandbox = {
           '--pids-limit=256',
           '--cap-drop=ALL',
           '--security-opt=no-new-privileges',
+          ...USER,
           '-v',
           `${dir}:/judge`,
           '-w',
